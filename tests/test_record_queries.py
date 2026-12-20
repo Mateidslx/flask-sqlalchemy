@@ -49,3 +49,20 @@ def test_query_info(app: Flask) -> None:
     assert info.duration == info.end_time - info.start_time
     assert os.path.join("tests", "test_record_queries.py:") in info.location
     assert "(test_query_info)" in info.location
+
+
+def test_record_queries_handles_missing_statement_and_none_context(app: Flask) -> None:
+    from types import SimpleNamespace
+    from flask_sqlalchemy.record_queries import _record_end, _record_start, get_recorded_queries
+
+    with app.app_context():
+        _record_start(None)
+        _record_end(None)
+        assert get_recorded_queries() == []
+
+        ctx = SimpleNamespace()
+        _record_start(ctx)
+        _record_end(ctx, statement="SELECT nextval('seq')", parameters=())
+        queries = get_recorded_queries()
+        assert len(queries) == 1
+        assert queries[0].statement == "SELECT nextval('seq')"

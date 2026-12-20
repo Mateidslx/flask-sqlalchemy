@@ -76,15 +76,15 @@ def _listen(engine: sa.engine.Engine) -> None:
     sa_event.listen(engine, "after_cursor_execute", _record_end, named=True)
 
 
-def _record_start(context: sa.engine.ExecutionContext, **kwargs: t.Any) -> None:
-    if not has_app_context():
+def _record_start(context: t.Optional[sa.engine.ExecutionContext], **kwargs: t.Any) -> None:
+    if context is None or not has_app_context():
         return
 
     context._fsa_start_time = perf_counter()  # type: ignore[attr-defined]
 
 
-def _record_end(context: sa.engine.ExecutionContext, **kwargs: t.Any) -> None:
-    if not has_app_context():
+def _record_end(context: t.Optional[sa.engine.ExecutionContext], **kwargs: t.Any) -> None:
+    if context is None or not has_app_context():
         return
 
     if "_sqlalchemy_queries" not in g:
@@ -106,11 +106,14 @@ def _record_end(context: sa.engine.ExecutionContext, **kwargs: t.Any) -> None:
     else:
         location = "<unknown>"
 
+    statement = getattr(context, "statement", None) or kwargs.get("statement") or ""
+    parameters = getattr(context, "parameters", None) if hasattr(context, "parameters") else kwargs.get("parameters", ())
+    start_time = getattr(context, "_fsa_start_time", perf_counter())
     g._sqlalchemy_queries.append(
         _QueryInfo(
-            statement=context.statement,
-            parameters=context.parameters,
-            start_time=context._fsa_start_time,  # type: ignore[attr-defined]
+            statement=statement,
+            parameters=parameters,
+            start_time=start_time,  # type: ignore[attr-defined]
             end_time=perf_counter(),
             location=location,
         )
